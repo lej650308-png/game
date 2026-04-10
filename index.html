@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>숲속의 보물찾기 (지뢰찾기)</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&display=swap');
+
+        :root {
+            --primary-green: #7ed957;
+            --dark-green: #5ca33e;
+            --accent-yellow: #ffde59;
+            --soft-brown: #8d6e63;
+            --bg-sky: #e1f5fe;
+        }
+
+        body {
+            background-color: var(--bg-sky);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            font-family: 'Gaegu', cursive;
+            user-select: none;
+        }
+
+        .game-window {
+            background-color: white;
+            border-radius: 25px;
+            padding: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            border: 5px solid var(--primary-green);
+            max-width: 95vw;
+        }
+
+        .game-title {
+            text-align: center;
+            font-size: 32px;
+            color: var(--dark-green);
+            margin-bottom: 15px;
+            font-weight: 700;
+        }
+
+        .level-selector {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        .btn {
+            background-color: var(--primary-green);
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            border-radius: 15px;
+            cursor: pointer;
+            font-family: 'Gaegu', cursive;
+            font-size: 18px;
+            transition: transform 0.2s, background-color 0.2s;
+        }
+
+        .btn:hover {
+            background-color: var(--dark-green);
+            transform: scale(1.05);
+        }
+
+        .btn.active {
+            background-color: var(--soft-brown);
+        }
+
+        .stats-bar {
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            background-color: #f1f8e9;
+            padding: 10px;
+            border-radius: 15px;
+            margin-bottom: 15px;
+        }
+
+        .stat-item {
+            font-size: 20px;
+            color: #333;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .reset-btn {
+            width: 45px;
+            height: 45px;
+            background-color: var(--accent-yellow);
+            border: none;
+            border-radius: 50%;
+            font-size: 24px;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 4px 0 #d4b42e;
+        }
+
+        .reset-btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 #d4b42e;
+        }
+
+        #board {
+            display: grid;
+            gap: 4px;
+            background-color: #e0e0e0;
+            padding: 4px;
+            border-radius: 10px;
+            margin: 0 auto;
+        }
+
+        .cell {
+            width: 32px;
+            height: 32px;
+            background-color: var(--primary-green);
+            border-radius: 6px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 18px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background-color 0.1s;
+        }
+
+        .cell:hover:not(.open) {
+            background-color: #9ce67a;
+        }
+
+        .cell.open {
+            background-color: #f5f5f5;
+            cursor: default;
+        }
+
+        .cell.mine {
+            background-color: #ff8a80;
+        }
+
+        .cell.flagged::after {
+            content: '🚩';
+            font-size: 16px;
+        }
+
+        /* 숫자 색상 (어린이들이 보기 편하게 선명하게) */
+        .n1 { color: #1e88e5; }
+        .n2 { color: #43a047; }
+        .n3 { color: #e53935; }
+        .n4 { color: #8e24aa; }
+        .n5 { color: #ff6f00; }
+        .n6 { color: #00acc1; }
+        .n7 { color: #3949ab; }
+        .n8 { color: #424242; }
+
+        .best-score {
+            margin-top: 15px;
+            text-align: center;
+            font-size: 16px;
+            color: var(--soft-brown);
+        }
+
+        /* 모바일 대응 */
+        @media (max-width: 500px) {
+            .cell { width: 28px; height: 28px; font-size: 16px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="game-window">
+    <div class="game-title">🌿 숲속 보물찾기 🌿</div>
+    
+    <div class="level-selector">
+        <button class="btn" id="btn-easy" onclick="initGame('easy')">쉬운 숲 (9x9)</button>
+        <button class="btn" id="btn-medium" onclick="initGame('medium')">깊은 숲 (16x16)</button>
+    </div>
+    
+    <div class="stats-bar">
+        <div class="stat-item">🚩 <span id="mine-count">010</span></div>
+        <button id="reset-btn" class="reset-btn">😊</button>
+        <div class="stat-item">⏱️ <span id="timer">000</span></div>
+    </div>
+    
+    <div id="board"></div>
+    <div class="best-score" id="best-score-display">최고 기록: --</div>
+</div>
+
+<script>
+    const boardElement = document.getElementById('board');
+    const mineCountDisplay = document.getElementById('mine-count');
+    const timerDisplay = document.getElementById('timer');
+    const resetBtn = document.getElementById('reset-btn');
+    const bestScoreDisplay = document.getElementById('best-score-display');
+
+    let rows, cols, minesCount;
+    let board = [];
+    let minePositions = [];
+    let revealedCount = 0;
+    let flaggedCount = 0;
+    let isGameOver = false;
+    let timerInterval = null;
+    let timeElapsed = 0;
+    let firstClick = true;
+    let currentDifficulty = 'easy';
+
+    const CONFIG = {
+        easy: { rows: 9, cols: 9, mines: 10 },
+        medium: { rows: 16, cols: 16, mines: 40 }
+    };
+
+    function initGame(difficulty = currentDifficulty) {
+        currentDifficulty = difficulty;
+        const config = CONFIG[difficulty];
+        rows = config.rows;
+        cols = config.cols;
+        minesCount = config.mines;
+
+        // 버튼 활성화 표시
+        document.getElementById('btn-easy').classList.toggle('active', difficulty === 'easy');
+        document.getElementById('btn-medium').classList.toggle('active', difficulty === 'medium');
+
+        // 보드 스타일 조정
+        boardElement.style.gridTemplateColumns = `repeat(${cols}, auto)`;
+
+        // 상태 초기화
+        board = [];
+        minePositions = [];
+        revealedCount = 0;
+        flaggedCount = 0;
+        isGameOver = false;
+        firstClick = true;
+        timeElapsed = 0;
+        clearInterval(timerInterval);
+        timerInterval = null;
+
+        updateDisplay();
+        renderBoard();
+        loadBestScore();
+    }
+
+    function updateDisplay() {
+        mineCountDisplay.textContent = String(Math.max(0, minesCount - flaggedCount)).padStart(3, '0');
+        timerDisplay.textContent = String(timeElapsed).padStart(3, '0');
+        resetBtn.textContent = '😊';
+    }
+
+    function renderBoard() {
+        boardElement.innerHTML = '';
+        for (let r = 0; r < rows; r++) {
+            board[r] = [];
+            for (let c = 0; c < cols; c++) {
+                const cell = document.createElement('div');
+                cell.classList.add('cell');
+                cell.dataset.row = r;
+                cell.dataset.col = c;
+                
+                cell.addEventListener('click', () => handleCellClick(r, c));
+                cell.addEventListener('contextmenu', (e) => {
+                    e.preventDefault();
+                    handleRightClick(r, c);
+                });
+
+                board[r][c] = {
+                    element: cell,
+                    isMine: false,
+                    isRevealed: false,
+                    isFlagged: false,
+                    neighborMines: 0
+                };
+                boardElement.appendChild(cell);
+            }
+        }
+    }
+
+    function placeMines(exR, exC) {
+        let count = 0;
+        while (count < minesCount) {
+            const r = Math.floor(Math.random() * rows);
+            const c = Math.floor(Math.random() * cols);
+            const isNearFirstClick = Math.abs(r - exR) <= 1 && Math.abs(c - exC) <= 1;
+
+            if (!board[r][c].isMine && !isNearFirstClick) {
+                board[r][c].isMine = true;
+                minePositions.push([r, c]);
+                count++;
+            }
+        }
+
+        for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < cols; c++) {
+                if (!board[r][c].isMine) {
+                    board[r][c].neighborMines = countNeighborMines(r, c);
+                }
+            }
+        }
+    }
+
+    function countNeighborMines(r, c) {
+        let count = 0;
+        for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+                const nr = r + dr, nc = c + dc;
+                if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && board[nr][nc].isMine) {
+                    count++;
+                }
+            }
+        }
+        return count;
+    }
+
+    function handleCellClick(r, c) {
+        if (isGameOver || board[r][c].isFlagged) return;
+
+        if (firstClick) {
+            firstClick = false;
+            placeMines(r, c);
+            startTimer();
+        }
+
+        if (board[r][c].isRevealed) {
+            handleChording(r, c);
+            return;
+        }
+
+        revealCell(r, c);
+    }
+
+    function revealCell(r, c) {
+        const cell = board[r][c];
+        if (cell.isRevealed || cell.isFlagged) return;
+
+        cell.isRevealed = true;
+        cell.element.classList.add('open');
+        revealedCount++;
+
+        if (cell.isMine) {
+            gameOver(false);
+            return;
+        }
+
+        if (cell.neighborMines > 0) {
+            cell.element.textContent = cell.neighborMines;
+            cell.element.classList.add(`n${cell.neighborMines}`);
+        } else {
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    const nr = r + dr, nc = c + dc;
+                    if (nr >= 0 && nr < rows && nc >= 0 && nc < cols) {
+                        revealCell(nr, nc);
+                    }
+                }
+            }
+        }
+
+        if (revealedCount === rows * cols - minesCount) {
+            gameOver(true);
+        }
+    }
+
+    function handleRightClick(r, c) {
+        if (isGameOver || board[r][c].isRevealed) return;
+        const cell = board[r][c];
+        cell.isFlagged = !cell.isFlagged;
+        cell.element.classList.toggle('flagged');
+        flaggedCount += cell.isFlagged ? 1 : -1;
+        mineCountDisplay.textContent = String(Math.max(0, minesCount - flaggedCount)).padStart(3, '0');
+    }
+
+    function handleChording(r, c) {
+        const cell = board[r][c];
+        if (cell.neighborMines === 0) return;
+        let flagsAround = 0;
+        for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+                const nr = r + dr, nc = c + dc;
+                if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && board[nr][nc].isFlagged) {
+                    flagsAround++;
+                }
+            }
+        }
+        if (flagsAround === cell.neighborMines) {
+            for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                    const nr = r + dr, nc = c + dc;
+                    if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !board[nr][nc].isRevealed && !board[nr][nc].isFlagged) {
+                        revealCell(nr, nc);
+                    }
+                }
+            }
+        }
+    }
+
+    function startTimer() {
+        if (timerInterval) return;
+        timerInterval = setInterval(() => {
+            timeElapsed++;
+            if (timeElapsed >= 999) timeElapsed = 999;
+            timerDisplay.textContent = String(timeElapsed).padStart(3, '0');
+        }, 1000);
+    }
+
+    function gameOver(isWin) {
+        isGameOver = true;
+        clearInterval(timerInterval);
+        resetBtn.textContent = isWin ? '🥳' : '🍄';
+
+        if (!isWin) {
+            minePositions.forEach(([r, c]) => {
+                const cell = board[r][c];
+                cell.element.classList.add('mine');
+                cell.element.textContent = '🍄';
+            });
+        } else {
+            saveBestScore();
+            // 승리 축하 효과 (간단)
+            setTimeout(() => {
+                alert("축하합니다! 모든 보물을 찾았어요!");
+            }, 100);
+        }
+    }
+
+    function saveBestScore() {
+        const key = `bestScore_child_${currentDifficulty}`;
+        const saved = localStorage.getItem(key);
+        if (!saved || timeElapsed < parseInt(saved)) {
+            localStorage.setItem(key, timeElapsed);
+            loadBestScore();
+        }
+    }
+
+    function loadBestScore() {
+        const key = `bestScore_child_${currentDifficulty}`;
+        const saved = localStorage.getItem(key);
+        bestScoreDisplay.textContent = `최고 기록 (${currentDifficulty === 'easy' ? '쉬운 숲' : '깊은 숲'}): ${saved ? saved + '초' : '아직 없음'}`;
+    }
+
+    resetBtn.addEventListener('click', () => initGame());
+
+    initGame('easy');
+</script>
+
+</body>
+</html>
